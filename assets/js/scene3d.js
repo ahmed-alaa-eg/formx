@@ -41,31 +41,41 @@ function init(canvas){
   add(new THREE.SphereGeometry(0.118, 28, 20), mat.body, 0, 1.63, 0);
   add(new THREE.CylinderGeometry(0.052, 0.062, 0.10, 16), mat.body, 0, 1.505, 0);
 
-  // torso: chest + waist
-  add(new THREE.CylinderGeometry(0.198, 0.162, 0.40, 24, 1), mat.body, 0, 1.29, 0);
-  add(new THREE.CylinderGeometry(0.168, 0.165, 0.20, 22, 1), mat.body, 0, 1.03, 0);
+  // torso: smooth lathe profile (wide chest -> narrow waist -> hips), oval cross-section
+  const prof = [
+    [0.150, 1.44], [0.196, 1.38], [0.205, 1.30], [0.190, 1.22],
+    [0.170, 1.13], [0.158, 1.05], [0.168, 0.98], [0.180, 0.93]
+  ].map(([r,y]) => new THREE.Vector2(r, y));
+  const torso = add(new THREE.LatheGeometry(prof, 40), mat.body, 0, 0, 0);
+  torso.scale.set(1.0, 1.0, 0.68);
 
-  // pecs (chest)
-  const pecGeo = new THREE.SphereGeometry(0.115, 20, 14);
-  const pecL = add(pecGeo, mat.chest, -0.086, 1.345, 0.128, 'chest'); pecL.scale.set(1.2, 0.92, 0.86);
-  const pecR = add(pecGeo, mat.chest, 0.086, 1.345, 0.128, 'chest'); pecR.scale.set(1.2, 0.92, 0.86);
+  // pecs: flattened, slightly tilted plates
+  const pecGeo = new THREE.SphereGeometry(0.115, 28, 20);
+  const pecL = add(pecGeo, mat.chest, -0.086, 1.318, 0.104, 'chest');
+  pecL.scale.set(1.00, 0.66, 0.33); pecL.rotation.set(-0.16, 0.12, 0.07);
+  const pecR = add(pecGeo, mat.chest, 0.086, 1.318, 0.104, 'chest');
+  pecR.scale.set(1.00, 0.66, 0.33); pecR.rotation.set(-0.16, -0.12, -0.07);
+
+  // abs: flat front plate
+  const abs = add(new THREE.SphereGeometry(0.12, 24, 18), mat.body, 0, 1.145, 0.082);
+  abs.scale.set(0.96, 1.22, 0.24);
 
   // lats / upper back (back)
-  const latGeo = new THREE.SphereGeometry(0.13, 18, 12);
-  const latL = add(latGeo, mat.back, -0.15, 1.28, -0.06, 'back'); latL.scale.set(0.85, 1.35, 0.7);
-  const latR = add(latGeo, mat.back, 0.15, 1.28, -0.06, 'back'); latR.scale.set(0.85, 1.35, 0.7);
-  const trap = add(new THREE.SphereGeometry(0.16, 18, 12), mat.back, 0, 1.44, -0.05, 'back');
-  trap.scale.set(1.25, 0.55, 0.8);
+  const latGeo = new THREE.SphereGeometry(0.13, 24, 16);
+  const latL = add(latGeo, mat.back, -0.145, 1.28, -0.045, 'back'); latL.scale.set(0.80, 1.30, 0.62);
+  const latR = add(latGeo, mat.back, 0.145, 1.28, -0.045, 'back'); latR.scale.set(0.80, 1.30, 0.62);
+  const trap = add(new THREE.SphereGeometry(0.155, 24, 16), mat.back, 0, 1.445, -0.035, 'back');
+  trap.scale.set(1.30, 0.46, 0.72);
 
   // delts
-  const deltGeo = new THREE.SphereGeometry(0.076, 20, 16);
-  add(deltGeo, mat.shoulders, -0.226, 1.415, 0.01, 'shoulders');
-  add(deltGeo, mat.shoulders, 0.226, 1.415, 0.01, 'shoulders');
+  const deltGeo = new THREE.SphereGeometry(0.088, 26, 18);
+  const dl = add(deltGeo, mat.shoulders, -0.216, 1.400, 0.005, 'shoulders'); dl.scale.set(1.0, 0.92, 0.95);
+  const dr = add(deltGeo, mat.shoulders, 0.216, 1.400, 0.005, 'shoulders'); dr.scale.set(1.0, 0.92, 0.95);
 
   // arms (upper + fore + hand)
   function arm(side){
     const s = side;
-    const upper = add(capsule(0.052, 0.24), mat.arms, s*0.252, 1.185, 0.005, 'arms');
+    const upper = add(capsule(0.052, 0.24), mat.arms, s*0.246, 1.182, 0.005, 'arms');
     upper.rotation.z = s * 0.10;
     const fore = add(capsule(0.045, 0.22), mat.arms, s*0.272, 0.915, 0.01, 'arms');
     fore.rotation.z = s * 0.06;
