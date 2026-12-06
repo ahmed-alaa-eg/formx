@@ -1,178 +1,265 @@
 import * as THREE from '../vendor/1-three.module.js';
 
+// Minimal GLB reader for one static mesh set (positions, normals, indices).
+// Keeping it here avoids shipping a full glTF loader for a single model.
+async function readGLB(url){
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('model ' + res.status);
+  const buf = await res.arrayBuffer();
+  const dv = new DataView(buf);
+  if (dv.getUint32(0, true) !== 0x46546c67) throw new Error('not a glb');
+  let off = 12, json = null, bin = null;
+  while (off + 8 <= buf.byteLength){
+    const len = dv.getUint32(off, true);
+    const type = dv.getUint32(off + 4, true);
+    const start = off + 8;
+    if (type === 0x4e4f534a) json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, start, len)));
+    else if (type === 0x004e4942) bin = new Uint8Array(buf, start, len);
+    off = start + len + ((4 - (len % 4)) % 4);
+  }
+  return { json, bin, dv };
+}
+
+const COMP = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
+const SIZE = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
+
+function accessor(glb, index){
+  const a = glb.json.accessors[index];
+  const bv = glb.json.bufferViews[a.bufferView];
+  const Type = COMP[a.componentType];
+  const n = SIZE[a.type];
+  const stride = bv.byteStride || Type.BYTES_PER_ELEMENT * n;
+  const base = glb.bin.byteOffset + (bv.byteOffset || 0) + (a.byteOffset || 0);
+  const out = new Float32Array(a.count * n);
+  const scale = a.normalized ? (a.componentType === 5123 ? 1 / 65535 : a.componentType === 5121 ? 1 / 255 : 1) : 1;
+  for (let i = 0; i < a.count; i++){
+    const at = base + i * stride;
+    for (let c = 0; c < n; c++){
+      out[i * n + c] = new Type(glb.bin.buffer, at + c * Type.BYTES_PER_ELEMENT, 1)[0] * scale;
+    }
+  }
+  return { array: out, size: n, count: a.count };
+}
+
+function buildModel(glb){
+  const root = new THREE.Group();
+  const nodes = glb.json.nodes || [];
+  const meshes = glb.json.meshes || [];
+  const material = new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.62, metalness:0.05});
+  const made = [];
+
+  function addNode(i, parent){
+    const n = nodes[i];
+    const o = new THREE.Object3D();
+    if (n.matrix) o.applyMatrix4(new THREE.Matrix4().fromArray(n.matrix));
+    else {
+      if (n.translation) o.position.fromArray(n.translation);
+      if (n.rotation) o.quaternion.fromArray(n.rotation);
+      if (n.scale) o.scale.fromArray(n.scale);
+    }
+    parent.add(o);
+    if (n.mesh !== undefined){
+      meshes[n.mesh].primitives.forEach(p => {
+        if (p.attributes.POSITION === undefined) return;
+        const pos = accessor(glb, p.attributes.POSITION);
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(pos.array, 3));
+        if (p.attributes.NORMAL !== undefined){
+          const nrm = accessor(glb, p.attributes.NORMAL);
+          g.setAttribute('normal', new THREE.BufferAttribute(nrm.array, 3));
+        }
+        if (p.indices !== undefined){
+          const idx = accessor(glb, p.indices);
+          let max = 0;
+          for (let i = 0; i < idx.array.length; i++) if (idx.array[i] > max) max = idx.array[i];
+          const typed = max < 65536 ? new Uint16Array(idx.array) : new Uint32Array(idx.array);
+          g.setIndex(new THREE.BufferAttribute(typed, 1));
+        }
+        if (p.attributes.NORMAL === undefined) g.computeVertexNormals();
+        const m = new THREE.Mesh(g, material);
+        m.frustumCulled = false;
+        o.add(m);
+        made.push(m);
+      });
+    }
+    (n.children || []).forEach(c => addNode(c, o));
+  }
+
+  const scene = glb.json.scenes[glb.json.scene || 0];
+  (scene.nodes || []).forEach(i => addNode(i, root));
+  return { root, meshes: made, material };
+}
+
 const canvas = document.getElementById('mx3d');
-if (canvas) init(canvas);
+const MODEL = 'assets/models/1-body.glb';
 
 function init(canvas){
+
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
-  camera.position.set(0, 1.02, 4.35);
-  camera.lookAt(0, 0.88, 0);
+  camera.position.set(0, 1.0, 3.55);
+  camera.lookAt(0, 0.92, 0);
 
-  // ---- lighting
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x14161a, 1.15));
-  const key = new THREE.DirectionalLight(0xffffff, 2.1); key.position.set(2.2, 3.4, 2.6); scene.add(key);
-  const fill = new THREE.DirectionalLight(0xdfe6ff, 0.75); fill.position.set(-2.6, 1.6, 1.8); scene.add(fill);
-  const rim = new THREE.DirectionalLight(0xff5a35, 1.5); rim.position.set(-1.4, 2.0, -3.2); scene.add(rim);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x14161a, 1.0));
+  const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(2.2, 3.4, 2.8); scene.add(key);
+  const fill = new THREE.DirectionalLight(0xdfe6ff, 0.65); fill.position.set(-2.8, 1.4, 1.6); scene.add(fill);
+  const rim = new THREE.DirectionalLight(0xff5a35, 1.7); rim.position.set(-1.2, 2.0, -3.4); scene.add(rim);
 
-  // ---- materials
-  const RED = 0xE8491D;
-  const mkBody = () => new THREE.MeshStandardMaterial({color:0xE6E6EA, roughness:0.62, metalness:0.18, flatShading:false});
-  const mat = {body:mkBody(), chest:mkBody(), back:mkBody(), shoulders:mkBody(), arms:mkBody(), legs:mkBody()};
-  const matDark = new THREE.MeshStandardMaterial({color:0x1b1d1a, roughness:0.85, metalness:0.05});
+  const SKIN = new THREE.Color(0xDFDFE4);
+  const SHORTS = new THREE.Color(0x1A1B1D);
+  const HEAD = new THREE.Color(0x2B2D32);
+  const RED = new THREE.Color(0xE8491D);
 
-  const root = new THREE.Group(); scene.add(root);
-  const figure = new THREE.Group(); root.add(figure);
+  const figure = new THREE.Group();
+  scene.add(figure);
 
-  function add(geo, material, x, y, z, group){
-    const m = new THREE.Mesh(geo, material);
-    m.position.set(x, y, z);
-    if (group) m.userData.muscle = group;
-    figure.add(m);
-    return m;
+  const records = [];
+  let ready = false;
+
+  function regionOf(x, y, z){          // x,z in units of body height, y = fraction of height from the feet
+    const ax = Math.abs(x);
+    if (y > 0.845) return 7;                            // head
+    if (ax > 0.128 && y > 0.34 && y < 0.79) return 4;   // arms (they hang beside the hips)
+    if (y < 0.40) return 5;                             // legs
+    if (y < 0.58) return 6;                             // shorts
+    if (y > 0.735 && ax > 0.05) return 3;               // shoulders
+    if (z < -0.004) return 2;                           // back
+    return 1;                                           // chest
   }
-  const capsule = (r,l) => new THREE.CapsuleGeometry(r, l, 6, 16);
+  const baseOf = g => (g === 6 ? SHORTS : g === 7 ? HEAD : SKIN);
 
-  // head + neck (faceless)
-  add(new THREE.SphereGeometry(0.118, 28, 20), mat.body, 0, 1.63, 0);
-  add(new THREE.CylinderGeometry(0.052, 0.062, 0.10, 16), mat.body, 0, 1.505, 0);
+  readGLB(MODEL).then(glb => {
+    const { root, meshes } = buildModel(glb);
 
-  // torso: smooth lathe profile (wide chest -> narrow waist -> hips), oval cross-section
-  const prof = [
-    [0.150, 1.44], [0.196, 1.38], [0.205, 1.30], [0.190, 1.22],
-    [0.170, 1.13], [0.158, 1.05], [0.168, 0.98], [0.180, 0.93]
-  ].map(([r,y]) => new THREE.Vector2(r, y));
-  const torso = add(new THREE.LatheGeometry(prof, 40), mat.body, 0, 0, 0);
-  torso.scale.set(1.0, 1.0, 0.68);
+    const box = new THREE.Box3().setFromObject(root);
+    const size = box.getSize(new THREE.Vector3());
+    const k = 1.78 / size.y;
+    root.scale.setScalar(k);
+    root.updateMatrixWorld(true);
+    const b2 = new THREE.Box3().setFromObject(root);
+    root.position.y -= b2.min.y;
+    root.position.x -= (b2.min.x + b2.max.x) / 2;
+    root.position.z -= (b2.min.z + b2.max.z) / 2;
+    root.updateMatrixWorld(true);
 
-  // pecs: flattened, slightly tilted plates
-  const pecGeo = new THREE.SphereGeometry(0.115, 28, 20);
-  const pecL = add(pecGeo, mat.chest, -0.086, 1.318, 0.104, 'chest');
-  pecL.scale.set(1.00, 0.66, 0.33); pecL.rotation.set(-0.16, 0.12, 0.07);
-  const pecR = add(pecGeo, mat.chest, 0.086, 1.318, 0.104, 'chest');
-  pecR.scale.set(1.00, 0.66, 0.33); pecR.rotation.set(-0.16, -0.12, -0.07);
+    const v = new THREE.Vector3();
+    meshes.forEach(m => {
+      const pos = m.geometry.attributes.position;
+      const n = pos.count;
+      const groups = new Uint8Array(n);
+      const colors = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++){
+        v.fromBufferAttribute(pos, i);
+        m.localToWorld(v);
+        const g = regionOf(v.x / 1.78, v.y / 1.78, v.z / 1.78);
+        groups[i] = g;
+        const c = baseOf(g);
+        colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
+      }
+      m.geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      records.push({ mesh:m, groups, colors, n });
+    });
 
-  // abs: flat front plate
-  const abs = add(new THREE.SphereGeometry(0.12, 24, 18), mat.body, 0, 1.145, 0.082);
-  abs.scale.set(0.96, 1.22, 0.24);
+    figure.add(root);
+    ready = true;
+    paint(-1);
+    renderer.render(scene, camera);
+  }).catch(() => { /* leave the stage empty rather than break the page */ });
 
-  // lats / upper back (back)
-  const latGeo = new THREE.SphereGeometry(0.13, 24, 16);
-  const latL = add(latGeo, mat.back, -0.145, 1.28, -0.045, 'back'); latL.scale.set(0.80, 1.30, 0.62);
-  const latR = add(latGeo, mat.back, 0.145, 1.28, -0.045, 'back'); latR.scale.set(0.80, 1.30, 0.62);
-  const trap = add(new THREE.SphereGeometry(0.155, 24, 16), mat.back, 0, 1.445, -0.035, 'back');
-  trap.scale.set(1.30, 0.46, 0.72);
-
-  // delts
-  const deltGeo = new THREE.SphereGeometry(0.088, 26, 18);
-  const dl = add(deltGeo, mat.shoulders, -0.216, 1.400, 0.005, 'shoulders'); dl.scale.set(1.0, 0.92, 0.95);
-  const dr = add(deltGeo, mat.shoulders, 0.216, 1.400, 0.005, 'shoulders'); dr.scale.set(1.0, 0.92, 0.95);
-
-  // arms (upper + fore + hand)
-  function arm(side){
-    const s = side;
-    const upper = add(capsule(0.052, 0.24), mat.arms, s*0.246, 1.182, 0.005, 'arms');
-    upper.rotation.z = s * 0.10;
-    const fore = add(capsule(0.045, 0.22), mat.arms, s*0.272, 0.915, 0.01, 'arms');
-    fore.rotation.z = s * 0.06;
-    add(new THREE.SphereGeometry(0.052, 16, 12), mat.arms, s*0.285, 0.785, 0.01, 'arms');
-  }
-  arm(-1); arm(1);
-
-  // shorts
-  add(new THREE.CylinderGeometry(0.175, 0.185, 0.26, 20, 1), matDark, 0, 0.86, 0);
-
-  // legs
-  function leg(side){
-    const s = side;
-    const thigh = add(capsule(0.085, 0.30), mat.legs, s*0.095, 0.60, 0, 'legs');
-    const calf = add(capsule(0.066, 0.30), mat.legs, s*0.10, 0.25, 0.01, 'legs');
-    calf.rotation.z = -s * 0.02;
-    const foot = add(new THREE.BoxGeometry(0.105, 0.055, 0.235), matDark, s*0.10, 0.035, 0.045);
-    foot.geometry.translate(0,0,0);
-  }
-  leg(-1); leg(1);
-
-  figure.position.y = -0.04;
-
-  // ---- highlight
-  let active = null;
-  const btnList = Array.from(document.querySelectorAll('.mbtn'));
-  const label = document.querySelector('.muscle-label');
-  function setActive(group){
-    active = group;
-    for (const k in mat){
-      if (k === 'body') continue;
-      const on = (k === group);
-      mat[k].emissive.setHex(on ? RED : 0x000000);
-      mat[k].emissiveIntensity = on ? 0.85 : 0;
-      mat[k].color.setHex(on ? 0xffb59c : 0xE6E6EA);
-    }
-    btnList.forEach(b => b.setAttribute('aria-pressed', b.dataset.muscle === group ? 'true' : 'false'));
-    if (label){
-      const b = btnList.find(x => x.dataset.muscle === group);
-      label.textContent = b ? (b.dataset.label || '') : (label.dataset.none || '');
+  function paint(sel){
+    if (!ready) return;
+    for (const rec of records){
+      const { groups, colors, n } = rec;
+      for (let i = 0; i < n; i++){
+        const hit = sel > 0 && groups[i] === sel;
+        const c = hit ? RED : baseOf(groups[i]);
+        colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
+      }
+      rec.mesh.geometry.attributes.color.needsUpdate = true;
     }
   }
-  btnList.forEach(b => b.addEventListener('click', () => setActive(active === b.dataset.muscle ? null : b.dataset.muscle)));
 
-  // ---- drag to rotate
-  let dragging = false, lastX = 0, lastY = 0, vel = 0, rotX = 0, moved = 0;
-  canvas.addEventListener('pointerdown', e => { dragging = true; moved = 0; lastX = e.clientX; lastY = e.clientY; canvas.setPointerCapture(e.pointerId); });
+  let sel = -1;
+  const GROUP = {chest:1, back:2, shoulders:3, arms:4, legs:5};
+  const groupOf = el => GROUP[el.dataset.muscle] || 0;
+  const buttons = Array.from(document.querySelectorAll('[data-muscle]'));
+  function select(group){
+    sel = (sel === group) ? -1 : group;
+    paint(sel);
+    buttons.forEach(b => {
+      const on = groupOf(b) === sel;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  buttons.forEach(b => b.addEventListener('click', () => select(groupOf(b))));
+
+  const ray = new THREE.Raycaster();
+  const ptr = new THREE.Vector2();
+  let dragged = false, downX = 0, downY = 0;
+
+  function hitTest(ev){
+    if (!ready) return;
+    const r = canvas.getBoundingClientRect();
+    ptr.x = ((ev.clientX - r.left) / r.width) * 2 - 1;
+    ptr.y = -((ev.clientY - r.top) / r.height) * 2 + 1;
+    ray.setFromCamera(ptr, camera);
+    const hit = ray.intersectObjects(records.map(o => o.mesh), false)[0];
+    if (!hit) return;
+    const rec = records.find(o => o.mesh === hit.object);
+    if (!rec) return;
+    const g = rec.groups[hit.face.a];
+    if (g >= 1 && g <= 5) select(g);
+  }
+
+  let rotY = 0, rotX = 0, velY = 0.0022, dragging = false, lastX = 0, lastY = 0;
+  canvas.addEventListener('pointerdown', e => {
+    dragging = true; dragged = false; downX = e.clientX; downY = e.clientY;
+    lastX = e.clientX; lastY = e.clientY;
+    if (canvas.setPointerCapture) canvas.setPointerCapture(e.pointerId);
+  });
   canvas.addEventListener('pointermove', e => {
     if (!dragging) return;
     const dx = e.clientX - lastX, dy = e.clientY - lastY;
-    lastX = e.clientX; lastY = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
-    figure.rotation.y += dx * 0.011; vel = dx * 0.011;
-    rotX = Math.max(-0.28, Math.min(0.34, rotX + dy * 0.004));
-    figure.rotation.x = rotX;
+    lastX = e.clientX; lastY = e.clientY;
+    if (Math.abs(e.clientX - downX) + Math.abs(e.clientY - downY) > 6) dragged = true;
+    rotY += dx * 0.012; velY = dx * 0.0016;
+    rotX = Math.max(-0.45, Math.min(0.45, rotX + dy * 0.005));
   });
   canvas.addEventListener('pointerup', e => {
     dragging = false;
-    if (moved < 6) pick(e);
+    if (!dragged) hitTest(e);
   });
   canvas.addEventListener('pointercancel', () => { dragging = false; });
 
-  // ---- click a body part
-  const ray = new THREE.Raycaster();
-  const ndc = new THREE.Vector2();
-  function pick(e){
-    const r = canvas.getBoundingClientRect();
-    ndc.x = ((e.clientX - r.left) / r.width) * 2 - 1;
-    ndc.y = -((e.clientY - r.top) / r.height) * 2 + 1;
-    ray.setFromCamera(ndc, camera);
-    const hits = ray.intersectObjects(figure.children, false);
-    if (hits.length){
-      const g = hits[0].object.userData.muscle;
-      setActive(g ? (active === g ? null : g) : null);
-    }
-  }
-
-  // ---- resize
   function resize(){
     const r = canvas.getBoundingClientRect();
-    const w = Math.max(1, r.width), h = Math.max(1, r.height);
-    renderer.setSize(w, h, false);
-    camera.aspect = w / h;
+    const w = Math.max(1, r.width), hh = Math.max(1, r.height);
+    renderer.setSize(w, hh, false);
+    camera.aspect = w / hh;
     camera.updateProjectionMatrix();
   }
   new ResizeObserver(resize).observe(canvas);
   resize();
 
-  // ---- loop
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  function tick(){
+  function loop(){
     if (!dragging){
-      figure.rotation.y += vel;
-      vel *= 0.94;
-      if (!reduce && Math.abs(vel) < 0.0015) figure.rotation.y += 0.0032;
+      rotY += velY;
+      velY += (0.0022 - velY) * 0.02;
     }
+    figure.rotation.y = rotY;
+    figure.rotation.x = rotX;
     renderer.render(scene, camera);
-    requestAnimationFrame(tick);
+    requestAnimationFrame(loop);
   }
-  tick();
+  if (reduce) renderer.render(scene, camera);
+  else requestAnimationFrame(loop);
+  window.addEventListener('resize', resize);
 }
+
+if (canvas) init(canvas);
