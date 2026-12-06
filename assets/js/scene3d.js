@@ -1,4 +1,4 @@
-import * as THREE from '../vendor/three.module.js';
+import * as THREE from '../vendor/1-three.module.js';
 
 const canvas = document.getElementById('mx3d');
 if (canvas) init(canvas);
