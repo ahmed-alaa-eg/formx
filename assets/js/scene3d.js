@@ -45,7 +45,7 @@ function buildModel(glb){
   const root = new THREE.Group();
   const nodes = glb.json.nodes || [];
   const meshes = glb.json.meshes || [];
-  const material = new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.62, metalness:0.05});
+  const material = new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.8, metalness:0});
   const made = [];
 
   function addNode(i, parent){
@@ -105,14 +105,15 @@ function init(canvas){
   camera.position.set(0, 1.0, 3.55);
   camera.lookAt(0, 0.92, 0);
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x14161a, 1.0));
+  scene.add(new THREE.AmbientLight(0xffffff, 0.35));
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x14161a, 0.95));
   const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(2.2, 3.4, 2.8); scene.add(key);
   const fill = new THREE.DirectionalLight(0xdfe6ff, 0.65); fill.position.set(-2.8, 1.4, 1.6); scene.add(fill);
   const rim = new THREE.DirectionalLight(0xff5a35, 1.7); rim.position.set(-1.2, 2.0, -3.4); scene.add(rim);
 
   const SKIN = new THREE.Color(0xDFDFE4);
   const SHORTS = new THREE.Color(0x1A1B1D);
-  const HEAD = new THREE.Color(0x2B2D32);
+  const HEAD = new THREE.Color(0xE6E6EC);
   const RED = new THREE.Color(0xE8491D);
 
   const figure = new THREE.Group();
@@ -164,6 +165,14 @@ function init(canvas){
       m.geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
       records.push({ mesh:m, groups, colors, n });
     });
+
+    // a hair larger copy in flat body colour, so the thin gaps between the
+    // original shells read as skin instead of pale cracks
+    const filler = new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.85, metalness:0});
+    const back = root.clone(true);
+    back.traverse(o => { if (o.isMesh) o.material = filler; });
+    back.scale.multiplyScalar(1.014);
+    figure.add(back);
 
     figure.add(root);
     ready = true;
