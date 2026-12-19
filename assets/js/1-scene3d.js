@@ -54,7 +54,7 @@ function buildModel(glb){
       '#include <begin_vertex>\n  vWY = (modelMatrix * vec4(transformed, 1.0)).y;');
     sh.fragmentShader = 'varying float vWY;\n' + sh.fragmentShader.replace(
       '#include <color_fragment>',
-      '#include <color_fragment>\n  float shortsM = smoothstep(0.560, 0.568, vWY) * (1.0 - smoothstep(0.960, 0.968, vWY));\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.102, 0.106, 0.114), shortsM);');
+      '#include <color_fragment>\n  float shortsM = smoothstep(0.515, 0.523, vWY) * (1.0 - smoothstep(0.960, 0.968, vWY));\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.102, 0.106, 0.114), shortsM);');
   };
   const made = [];
 
