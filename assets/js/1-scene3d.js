@@ -54,7 +54,7 @@ function buildModel(glb){
       '#include <begin_vertex>\n  vWY = (modelMatrix * vec4(transformed, 1.0)).y;');
     sh.fragmentShader = 'varying float vWY;\n' + sh.fragmentShader.replace(
       '#include <color_fragment>',
-      '#include <color_fragment>\n  float shortsM = smoothstep(0.708, 0.716, vWY) * (1.0 - smoothstep(1.026, 1.034, vWY));\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.102, 0.106, 0.114), shortsM);');
+      '#include <color_fragment>\n  float shortsM = smoothstep(0.560, 0.568, vWY) * (1.0 - smoothstep(0.960, 0.968, vWY));\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.102, 0.106, 0.114), shortsM);');
   };
   const made = [];
 
@@ -158,7 +158,7 @@ function init(canvas){
     root.updateMatrixWorld(true);
 
     const v = new THREE.Vector3();
-    const HEAD_CUT = 1.465;   // metres; above this is the modelled head, which we replace
+    const HEAD_CUT = 99;      // the model brings its own head now; nothing is cut
     meshes.forEach(m => {
       const p = m.geometry.attributes.position;
       m.updateMatrixWorld(true);
@@ -193,15 +193,8 @@ function init(canvas){
       records.push({ mesh:m, groups, colors, n });
     });
 
-    const headMat = new THREE.MeshStandardMaterial({color:0xE2E2E7, roughness:0.85, metalness:0});
-    const head = new THREE.Group();
-    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.099, 36, 28), headMat);
-    skull.scale.set(0.95, 1.16, 1.0);
-    skull.position.y = 1.628;
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.09, 0.20, 28), headMat);
-    neck.position.y = 1.492;
-    head.add(skull, neck);
-    figure.add(head);
+    // the mannequin is a complete character now (own head and neck), so no
+    // sphere head or neck filler is added on top of it
 
     figure.add(root);
     ready = true;
