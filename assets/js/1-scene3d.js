@@ -109,7 +109,7 @@ function init(canvas){
   scene.add(new THREE.HemisphereLight(0xffffff, 0x14161a, 0.95));
   const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(2.2, 3.4, 2.8); scene.add(key);
   const fill = new THREE.DirectionalLight(0xdfe6ff, 0.65); fill.position.set(-2.8, 1.4, 1.6); scene.add(fill);
-  const rim = new THREE.DirectionalLight(0xff5a35, 1.7); rim.position.set(-1.2, 2.0, -3.4); scene.add(rim);
+  const rim = new THREE.DirectionalLight(0xffffff, 0.6); rim.position.set(-1.2, 2.0, -3.4); scene.add(rim);
 
   const SKIN = new THREE.Color(0xDFDFE4);
   const SHORTS = new THREE.Color(0x1A1B1D);
@@ -137,9 +137,8 @@ function init(canvas){
   readGLB(MODEL).then(glb => {
     const { root, meshes } = buildModel(glb);
 
-    const box = new THREE.Box3().setFromObject(root);
-    const size = box.getSize(new THREE.Vector3());
-    const k = 1.78 / size.y;
+    // model is authored at true scale (1.743 m) and headless after the neck cut
+    const k = 1.78 / 1.743;
     root.scale.setScalar(k);
     root.updateMatrixWorld(true);
     const b2 = new THREE.Box3().setFromObject(root);
@@ -184,23 +183,15 @@ function init(canvas){
       records.push({ mesh:m, groups, colors, n });
     });
 
-    // a hair larger copy in flat body colour, so the thin gaps between the
-    // original shells read as skin instead of pale cracks
-    const filler = new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.85, metalness:0});
-    const back = root.clone(true);
-    back.traverse(o => { if (o.isMesh) o.material = filler; });
-    back.scale.multiplyScalar(1.014);
     const headMat = new THREE.MeshStandardMaterial({color:0xE2E2E7, roughness:0.85, metalness:0});
     const head = new THREE.Group();
     const skull = new THREE.Mesh(new THREE.SphereGeometry(0.099, 36, 28), headMat);
-    skull.scale.set(0.92, 1.18, 0.99);
+    skull.scale.set(0.95, 1.16, 1.0);
     skull.position.y = 1.628;
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.084, 0.20, 28), headMat);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.09, 0.20, 28), headMat);
     neck.position.y = 1.492;
     head.add(skull, neck);
     figure.add(head);
-
-    figure.add(back);
 
     figure.add(root);
     ready = true;
