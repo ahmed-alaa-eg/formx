@@ -46,6 +46,16 @@ function buildModel(glb){
   const nodes = glb.json.nodes || [];
   const meshes = glb.json.meshes || [];
   const material = new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.8, metalness:0});
+  // crisp waistband: the shorts are painted in the shader from world height, so
+  // the boundary does not follow the triangle edges
+  material.onBeforeCompile = sh => {
+    sh.vertexShader = 'varying float vWY;\n' + sh.vertexShader.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\n  vWY = (modelMatrix * vec4(transformed, 1.0)).y;');
+    sh.fragmentShader = 'varying float vWY;\n' + sh.fragmentShader.replace(
+      '#include <color_fragment>',
+      '#include <color_fragment>\n  float shortsM = smoothstep(0.708, 0.716, vWY) * (1.0 - smoothstep(1.026, 1.034, vWY));\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.102, 0.106, 0.114), shortsM);');
+  };
   const made = [];
 
   function addNode(i, parent){
@@ -132,7 +142,7 @@ function init(canvas){
     if (z < -0.004) return 2;                           // back
     return 1;                                           // chest
   }
-  const baseOf = g => (g === 6 ? SHORTS : g === 7 ? HEAD : SKIN);
+  const baseOf = g => (g === 7 ? HEAD : SKIN);   // shorts are painted in the shader
 
   readGLB(MODEL).then(glb => {
     const { root, meshes } = buildModel(glb);
