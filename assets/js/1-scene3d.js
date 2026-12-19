@@ -49,12 +49,12 @@ function buildModel(glb){
   // crisp waistband: the shorts are painted in the shader from world height, so
   // the boundary does not follow the triangle edges
   material.onBeforeCompile = sh => {
-    sh.vertexShader = 'varying float vWY;\n' + sh.vertexShader.replace(
+    sh.vertexShader = 'varying float vWY;\nvarying float vWX;\n' + sh.vertexShader.replace(
       '#include <begin_vertex>',
-      '#include <begin_vertex>\n  vWY = (modelMatrix * vec4(transformed, 1.0)).y;');
-    sh.fragmentShader = 'varying float vWY;\n' + sh.fragmentShader.replace(
+      '#include <begin_vertex>\n  vec4 wpv = modelMatrix * vec4(transformed, 1.0);\n  vWY = wpv.y;\n  vWX = wpv.x;');
+    sh.fragmentShader = 'varying float vWY;\nvarying float vWX;\n' + sh.fragmentShader.replace(
       '#include <color_fragment>',
-      '#include <color_fragment>\n  float shortsM = smoothstep(0.720, 0.728, vWY) * (1.0 - smoothstep(1.010, 1.018, vWY));\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.102, 0.106, 0.114), shortsM);');
+      '#include <color_fragment>\n  float shortsM = smoothstep(0.755, 0.763, vWY) * (1.0 - smoothstep(0.975, 0.983, vWY)) * (1.0 - smoothstep(0.185, 0.215, abs(vWX)));\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.102, 0.106, 0.114), shortsM);');
   };
   const made = [];
 
