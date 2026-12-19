@@ -142,7 +142,7 @@ function init(canvas){
     if (z < -0.004) return 2;                           // back
     return 1;                                           // chest
   }
-  const baseOf = g => (g === 7 ? HEAD : SKIN);   // shorts are painted in the shader
+  const baseOf = () => SKIN;   // one uniform colour; the shorts are painted in the shader
 
   readGLB(MODEL).then(glb => {
     const { root, meshes } = buildModel(glb);
