@@ -54,7 +54,7 @@ function buildModel(glb){
       '#include <begin_vertex>\n  vWY = (modelMatrix * vec4(transformed, 1.0)).y;');
     sh.fragmentShader = 'varying float vWY;\n' + sh.fragmentShader.replace(
       '#include <color_fragment>',
-      '#include <color_fragment>\n  float shortsM = smoothstep(0.515, 0.523, vWY) * (1.0 - smoothstep(0.960, 0.968, vWY));\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.102, 0.106, 0.114), shortsM);');
+      '#include <color_fragment>\n  float shortsM = smoothstep(0.720, 0.728, vWY) * (1.0 - smoothstep(1.010, 1.018, vWY));\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.102, 0.106, 0.114), shortsM);');
   };
   const made = [];
 
@@ -121,7 +121,7 @@ function init(canvas){
   const fill = new THREE.DirectionalLight(0xdfe6ff, 0.65); fill.position.set(-2.8, 1.4, 1.6); scene.add(fill);
   const rim = new THREE.DirectionalLight(0xffffff, 0.6); rim.position.set(-1.2, 2.0, -3.4); scene.add(rim);
 
-  const SKIN = new THREE.Color(0xDFDFE4);
+  const SKIN = new THREE.Color(0xE0C0A6);
   const SHORTS = new THREE.Color(0x1A1B1D);
   const HEAD = new THREE.Color(0xE6E6EC);
   const RED = new THREE.Color(0xE8491D);
